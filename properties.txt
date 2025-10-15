@@ -1,0 +1,222 @@
+dhruva reddy
+11:41 PM
+
+buildspec
+version: 0.2
+phases:
+  install:
+    runtime-versions:
+      java: corretto17
+  build:
+    commands:
+      - mvn -B -DskipTests package
+      - mkdir -p artifact
+      - cp target/*-SNAPSHOT.jar artifact/app.jar || cp target/*.jar artifact/app.jar
+artifacts:
+  files:
+    - appspec.yml
+    - scripts/**/*
+    - artifact/app.jar
+  discard-paths: yes
+
+
+appspec.yml
+appspec
+version: 0.0
+os: linux
+files:
+  - source: app.jar
+    destination: /home/ec2-user/app
+  - source: scripts/
+    destination: /home/ec2-user/app/scripts
+hooks:
+  BeforeInstall:
+    - location: scripts/prereqs.sh
+      timeout: 180
+      runas: root
+  ApplicationStop:
+    - location: scripts/stop.sh
+      timeout: 180
+      runas: ec2-user
+  AfterInstall:
+    - location: scripts/permissions.sh
+      timeout: 60
+      runas: root
+  ApplicationStart:
+    - location: scripts/start.sh
+      timeout: 180
+      runas: ec2-user
+  ValidateService:
+    - location: scripts/healthcheck.sh
+      timeout: 60
+      runas: ec2-user
+dhruva reddy
+11:44 PM
+
+
+scripts/prereqs.sh
+
+#!/usr/bin/env bash
+set -e
+command -v java >/dev/null 2>&1 || {
+  (command -v yum >/dev/null && yum -y install java-17-amazon-corretto-headless) || \
+  (apt-get update -y && apt-get install -y openjdk-17-jre-headless)
+}
+mkdir -p /home/ec2-user/app
+
+scripts/permissions.sh
+#!/usr/bin/env bash
+set -e
+chown -R ec2-user:ec2-user /home/ec2-user/app
+chmod +x /home/ec2-user/app/scripts/*.sh
+
+scripts/start.sh
+
+#!/usr/bin/env bash
+set -e
+APP_DIR=/home/ec2-user/app
+JAR="$APP_DIR/app.jar"
+# optional: pkill previous if not stopped
+pkill -f "$JAR" || true
+nohup java -jar "$JAR" > "$APP_DIR/app.log" 2>&1 &
+
+scripts/stop.sh
+#!/usr/bin/env bash
+pkill -f "/home/ec2-user/app/app.jar" || true
+
+
+
+
+dhruva reddy
+11:41 PM
+buildspec
+version: 0.2
+phases:
+  install:
+    runtime-versions:
+      java: corretto17
+  build:
+    commands:
+      - mvn -B -DskipTests package
+      - mkdir -p artifact
+      - cp target/*-SNAPSHOT.jar artifact/app.jar || cp target/*.jar artifact/app.jar
+artifacts:
+  files:
+    - appspec.yml
+    - scripts/**/*
+    - artifact/app.jar
+  discard-paths: yes
+
+
+appspec.yml
+appspec
+version: 0.0
+os: linux
+files:
+  - source: app.jar
+    destination: /home/ec2-user/app
+  - source: scripts/
+    destination: /home/ec2-user/app/scripts
+hooks:
+  BeforeInstall:
+    - location: scripts/prereqs.sh
+      timeout: 180
+      runas: root
+  ApplicationStop:
+    - location: scripts/stop.sh
+      timeout: 180
+      runas: ec2-user
+  AfterInstall:
+    - location: scripts/permissions.sh
+      timeout: 60
+      runas: root
+  ApplicationStart:
+    - location: scripts/start.sh
+      timeout: 180
+      runas: ec2-user
+  ValidateService:
+    - location: scripts/healthcheck.sh
+      timeout: 60
+      runas: ec2-user
+dhruva reddy
+11:44 PM
+scripts/prereqs.sh
+
+#!/usr/bin/env bash
+set -e
+command -v java >/dev/null 2>&1 || {
+  (command -v yum >/dev/null && yum -y install java-17-amazon-corretto-headless) || \
+  (apt-get update -y && apt-get install -y openjdk-17-jre-headless)
+}
+mkdir -p /home/ec2-user/app
+
+scripts/permissions.sh
+#!/usr/bin/env bash
+set -e
+chown -R ec2-user:ec2-user /home/ec2-user/app
+chmod +x /home/ec2-user/app/scripts/*.sh
+
+scripts/start.sh
+#!/usr/bin/env bash
+set -e
+APP_DIR=/home/ec2-user/app
+JAR="$APP_DIR/app.jar"
+# optional: pkill previous if not stopped
+pkill -f "$JAR" || true
+nohup java -jar "$JAR" > "$APP_DIR/app.log" 2>&1 &
+
+scripts/stop.sh
+#!/usr/bin/env bash
+pkill -f "/home/ec2-user/app/app.jar" || true
+dhruva reddy
+12:38 AM
+healthcheck.sh
+#!/usr/bin/env bash
+set -e
+
+# Wait for application to start
+sleep 10
+
+# Check if the application is running
+if pgrep -f "/home/ec2-user/app/app.jar" > /dev/null; then
+    echo "Application process is running"
+    
+    # Check if the application responds to HTTP requests
+    if curl -f http://localhost:8080/actuator/health 2>/dev/null || curl -f http://localhost:8080/ 2>/dev/null; then
+        echo "Application is responding to HTTP requests"
+        exit 0
+    else
+        echo "Application is not responding to HTTP requests"
+        exit 1
+    fi
+else
+    echo "Application process is not running"
+    exit 1
+fi
+prereqs.sh
+#!/usr/bin/env bash
+set -e
+
+# Install Java 17
+command -v java >/dev/null 2>&1 || {
+  (command -v yum >/dev/null && yum -y install java-17-amazon-corretto-headless) || \
+  (apt-get update -y && apt-get install -y openjdk-17-jre-headless)
+}
+
+# Install MySQL server if not present
+if ! command -v mysql >/dev/null 2>&1; then
+  if command -v yum >/dev/null; then
+    yum -y install mysql-server
+    systemctl enable mysqld
+    systemctl start mysqld
+  elif command -v apt-get >/dev/null; then
+    apt-get update -y
+    DEBIAN_FRONTEND=noninteractive apt-get install -y mysql-server
+    systemctl enable mysql
+    systemctl start mysql
+  fi
+fi
+
+# Create application directory
+mkdir -p /home/ec2-user/app
+dvf-bmpm-wza
